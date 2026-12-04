@@ -1,5 +1,5 @@
 // แต่งให้ — service worker: ใช้งานออฟไลน์ได้หลังเปิดครั้งแรก และเก็บไฟล์ AI ไว้ในเครื่อง
-const APP = 'taengdai-app-v1';
+const APP = 'taengdai-app-v2';
 const AI = 'taengdai-ai-v1';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png'];
 

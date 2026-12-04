@@ -86,7 +86,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke
     <h1>แต่งรูปสวยระดับพรีเมียม<br>ฟรีทุกฟีเจอร์</h1>
     <p>ผิวเนียน หน้าเรียว ตาโต ลบสิว เบลอฉากหลัง ฟิลเตอร์ ทำในเครื่อง ไม่อัปโหลดรูป</p>
     <button class="pick" id="pick">เลือกรูป</button>
-    <div class="feat"><span>AI หาใบหน้า</span><span>AI เลือกคน</span><span>บิวตี้ผิว</span><span>ปรับรูปหน้า</span><span>ลบสิว</span><span>เบลอฉากหลัง</span><span>16 ฟิลเตอร์</span><span>ครอป</span><span>ข้อความ</span></div>
+    <div class="feat"><span>AI หาใบหน้า</span><span>AI เลือกคน</span><span>บิวตี้ผิว</span><span>ปรับรูปหน้า</span><span>ลบสิว</span><span>เบลอฉากหลัง</span><span>เปลี่ยนฉากหลัง</span><span>16 ฟิลเตอร์</span><span>ครอป</span><span>ข้อความ</span></div>
   </div>
   <div id="aipill" hidden><div class="spin"></div><span id="aitxt">AI กำลังโหลด…</span></div>
   <button class="fab" id="zreset" hidden>ซูมพอดีจอ</button>
@@ -135,6 +135,8 @@ textarea{width:100%;background:var(--panel2);border:1px solid var(--line);color:
 .sws{display:flex;gap:8px;padding:2px 0 10px;flex-wrap:wrap}
 .sw{width:30px;height:30px;border-radius:50%;border:2px solid #3a3a44;flex:0 0 auto;padding:0}
 .sw.on{border-color:#fff;transform:scale(1.12)}
+.swb{width:66px;height:66px;border-radius:14px;border:2px solid transparent;display:grid;place-items:center;font-size:12.5px;font-weight:600;color:#fff;background:var(--panel2);text-shadow:0 1px 3px rgba(0,0,0,.5)}
+.th.on .swb{border-color:var(--acc)}
 </style>
 <footer id="dock"><div>
   <nav id="tools"></nav>
@@ -179,6 +181,7 @@ textarea{width:100%;background:var(--panel2);border:1px solid var(--line);color:
   </div>
 </div>
 <input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="bgfile" accept="image/*" hidden>
 
 <script>
 {
@@ -265,8 +268,8 @@ function skinW(r,g,b){
   return w;
 }
 function beautyOp(src,w,h,P,M){
-  const s=P.smooth/100,wh=P.whiten/100,ro=P.rosy/100,ey=M?(P.eyes||0)/100:0,li=M?(P.lips||0)/100:0,n=w*h,out=new Uint8ClampedArray(src);
-  if(!s&&!wh&&!ro&&!ey&&!li)return out;
+  const s=P.smooth/100,wh=P.whiten/100,ro=P.rosy/100,ey=M?(P.eyes||0)/100:0,li=M?(P.lips||0)/100:0,te=M?(P.teeth||0)/100:0,ud=M?(P.under||0)/100:0,bu=M?(P.blush||0)/100:0,n=w*h,out=new Uint8ClampedArray(src);
+  if(!s&&!wh&&!ro&&!ey&&!li&&!te&&!ud&&!bu)return out;
   const md=Math.min(w,h),m=new Uint8ClampedArray(n);
   for(let p=0,i=0;p<n;p++,i+=4)m[p]=skinW(src[i],src[i+1],src[i+2])*255;
   const mb=boxBlur(m,w,h,md*0.004,1,1,1);
@@ -275,9 +278,13 @@ function beautyOp(src,w,h,P,M){
   for(let p=0,i=0;p<n;p++,i+=4){
     let k=mb[p]/255;
     if(M){k=Math.max(k,M.face[p]/255*0.9)*(1-M.prot[p]/255);}
-    if(k<0.02&&!wh&&!(M&&(M.eye[p]||M.lip[p])))continue;
+    if(k<0.02&&!wh&&!(M&&(M.eye[p]||M.lip[p]||M.teeth[p]||M.under[p]||M.blush[p])))continue;
     let r=src[i],g=src[i+1],b=src[i+2];
     if(ey&&M.eye[p]){const a=ey*M.eye[p]/255;r+=(255-r)*a*0.16;g+=(255-g)*a*0.16;b+=(255-b)*a*0.16;const c=1+a*0.3;r=128+(r-128)*c;g=128+(g-128)*c;b=128+(b-128)*c;}
+    if(te&&M.teeth[p]){const L=(0.299*r+0.587*g+0.114*b)/255;let t=(L-0.22)/0.33;t=t<0?0:t>1?1:t;const a=te*M.teeth[p]/255*t*t*(3-2*t);
+      const m=(r+g+b)/3;r+=(m-r)*a*0.5;g+=(m-g)*a*0.5;b+=(m-b)*a*0.5;r+=(255-r)*a*0.16;g+=(255-g)*a*0.19;b+=(255-b)*a*0.32;}
+    if(ud&&M.under[p]){const a=ud*M.under[p]/255;r+=(255-r)*a*0.17;g+=(255-g)*a*0.15;b+=(255-b)*a*0.10;}
+    if(bu&&M.blush[p]){const a=bu*M.blush[p]/255*0.6;r+=(255-r)*a*0.12;g-=g*a*0.13;b-=b*a*0.05;}
     if(li&&M.lip[p]){const a=li*M.lip[p]/255*0.6,L=(0.299*r+0.587*g+0.114*b)/150;r+=(Math.min(255,226*L)-r)*a;g+=(Math.min(255,72*L)-g)*a;b+=(Math.min(255,104*L)-b)*a;}
     if(bl&&k>=0.02){const dr=bl[i]-r,dg=bl[i+1]-g,db=bl[i+2]-b;const d=(Math.abs(dr)+Math.abs(dg)+Math.abs(db))/3;const a=sk*k*Math.exp(-d*d*it);r+=dr*a;g+=dg*a;b+=db*a;}
     if(wh){const a=wh*(0.12+0.38*k);r+=(255-r)*a*0.45;g+=(255-g)*a*0.42;b+=(255-b)*a*0.40;}
@@ -519,7 +526,18 @@ function faceMasks(faces,w,h){
     face:grab(fw*0.04,()=>faces.forEach(lm=>{x.beginPath();poly(lm,LM.oval);x.fill();})),
     prot:grab(fw*0.015,()=>faces.forEach(lm=>{x.lineWidth=fw*0.035;[LM.eyeA,LM.eyeB,LM.browA,LM.browB,LM.lipO].forEach(ix=>{x.beginPath();poly(lm,ix);x.fill();x.stroke();});})),
     eye:grab(fw*0.008,()=>faces.forEach(lm=>[LM.eyeA,LM.eyeB].forEach(ix=>{x.beginPath();poly(lm,ix);x.fill();}))),
-    lip:grab(fw*0.006,()=>faces.forEach(lm=>{x.beginPath();poly(lm,LM.lipO);poly(lm,LM.lipI);x.fill('evenodd');}))
+    lip:grab(fw*0.006,()=>faces.forEach(lm=>{x.beginPath();poly(lm,LM.lipO);poly(lm,LM.lipI);x.fill('evenodd');})),
+    teeth:grab(fw*0.004,()=>faces.forEach(lm=>{x.beginPath();poly(lm,LM.lipI);x.fill();})),
+    under:grab(fw*0.025,()=>faces.forEach(lm=>{const chin={x:lm[152].x*w,y:lm[152].y*h};
+      [LM.eyeA.slice(0,9),LM.eyeB.slice(0,9)].forEach(ix=>{const pts=ix.map(i=>({x:lm[i].x*w,y:lm[i].y*h})),a=pts[0],b=pts[pts.length-1],ew=Math.hypot(a.x-b.x,a.y-b.y)||1;
+        const cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;let nx=-(b.y-a.y)/ew,ny=(b.x-a.x)/ew;if(nx*(chin.x-cx)+ny*(chin.y-cy)<0){nx=-nx;ny=-ny;}
+        x.beginPath();pts.forEach((p,j)=>{const t=Math.sin(Math.PI*j/(pts.length-1)),o=ew*0.07*t;j?x.lineTo(p.x+nx*o,p.y+ny*o):x.moveTo(p.x,p.y);});
+        for(let j=pts.length-1;j>=0;j--){const p=pts[j],t=Math.sin(Math.PI*j/(pts.length-1)),o=ew*(0.07+0.42*t);x.lineTo(p.x+nx*o,p.y+ny*o);}x.closePath();x.fill();});})),
+    blush:grab(0,()=>faces.forEach(lm=>{const P=i=>({x:lm[i].x*w,y:lm[i].y*h}),mean=ix=>{let a=0,b=0;ix.forEach(i=>{a+=lm[i].x*w;b+=lm[i].y*h;});return {x:a/ix.length,y:b/ix.length};};
+      const fwi=Math.hypot(P(234).x-P(454).x,P(234).y-P(454).y),d=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
+      [mean(LM.eyeA),mean(LM.eyeB)].forEach(e=>{const m=[P(61),P(291)].sort((p,q)=>d(p,e)-d(q,e))[0],ed=[P(234),P(454)].sort((p,q)=>d(p,e)-d(q,e))[0];
+        const cx=e.x*0.45+m.x*0.33+ed.x*0.22,cy=e.y*0.45+m.y*0.33+ed.y*0.22,r=fwi*0.14,g=x.createRadialGradient(cx,cy,0,cx,cy,r);
+        g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(0.5,'rgba(255,255,255,.6)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.beginPath();x.arc(cx,cy,r,0,7);x.fill();});}))
   };
 }
 function aiFail(e){console.warn(e);toast(navigator.onLine===false?'ต้องต่ออินเทอร์เน็ตครั้งแรกเพื่อโหลด AI':'โหลด AI ไม่สำเร็จ · ใช้โหมดปรับเองได้');}
@@ -563,18 +581,18 @@ TOOLS.adjust=sliderTool({name:'ปรับแสงสี',icon:'<path d="M4 6h
   commit(){if(!ADJ.some(a=>Math.round(this.A[a[0]])))return;const A=this.A;commitPx((d,w,h)=>colorOp(d,w,h,A));}});
 
 TOOLS.beauty=sliderTool({name:'บิวตี้',hot:true,icon:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
-  enter(){const PR={off:[0,0,0,0,0],nat:[35,15,5,15,0],clear:[55,35,10,25,15],glass:[82,42,15,35,22]};this.B={smooth:55,whiten:35,rosy:10,eyes:25,lips:15};this.key='smooth';this.faces=null;this.M=null;
+  enter(){const PR={off:[0,0,0,0,0,0,0,0],nat:[35,15,5,15,0,20,25,0],clear:[55,35,10,25,15,35,40,15],glass:[82,42,15,35,22,45,50,22]};this.B={smooth:55,whiten:35,rosy:10,eyes:25,lips:15,teeth:35,under:40,blush:15};this.key='smooth';this.faces=null;this.M=null;
     const holder=el('div'),st=el('div','aist','AI กำลังหาใบหน้า…'),keysBox=el('div');
-    const keys=()=>[['smooth','ผิวเนียน'],['whiten','ผิวขาวใส'],['rosy','แก้มอมชมพู']].concat(this.faces&&this.faces.length?[['eyes','ตาใส'],['lips','ลิปสี']]:[]);
+    const keys=()=>[['smooth','ผิวเนียน'],['whiten','ผิวขาวใส'],['rosy','แก้มอมชมพู']].concat(this.faces&&this.faces.length?[['under','ลบรอยคล้ำ'],['teeth','ฟันขาว'],['eyes','ตาใส'],['blush','บลัชออน'],['lips','ลิปสี']]:[]);
     const build=()=>{const a=keys().find(k=>k[0]===this.key)||keys()[0];this.key=a[0];holder.innerHTML='';holder.append(mkSlider(a[1],0,100,this.B[a[0]],v=>{this.B[a[0]]=v;reqRender();}));};
     const chips=()=>{keysBox.innerHTML='';keysBox.append(mkChips(keys().map(k=>({k:k[0],label:k[1]})),this.key,k=>{this.key=k;build();}));};
-    pbody.append(st,mkChips([{k:'off',label:'ปิด'},{k:'nat',label:'ธรรมชาติ'},{k:'clear',label:'ผิวใส'},{k:'glass',label:'เนียนกริบ'}],'clear',k=>{const v=PR[k];this.B={smooth:v[0],whiten:v[1],rosy:v[2],eyes:v[3],lips:v[4]};build();reqRender();}),keysBox,holder,hint('จุดใหญ่ใช้เครื่องมือ “ลบสิว” เก็บต่อได้'));chips();build();
+    pbody.append(st,mkChips([{k:'off',label:'ปิด'},{k:'nat',label:'ธรรมชาติ'},{k:'clear',label:'ผิวใส'},{k:'glass',label:'เนียนกริบ'}],'clear',k=>{const v=PR[k];this.B={smooth:v[0],whiten:v[1],rosy:v[2],eyes:v[3],lips:v[4],teeth:v[5],under:v[6],blush:v[7]};build();reqRender();}),keysBox,holder,hint('จุดใหญ่ใช้เครื่องมือ “ลบสิว” เก็บต่อได้'));chips();build();
     detectFaces().then(f=>{if(T!==this)return;this.faces=f;
       if(f.length){st.textContent=`AI พบ ${f.length} ใบหน้า · เนียนเฉพาะผิว ตา คิ้ว ปากยังคมชัด`;this.M=faceMasks(f,this.pv.width,this.pv.height);chips();reqRender();}
       else st.textContent='ไม่พบใบหน้า · ปรับตามโทนสีผิวแทน';}).catch(e=>{if(T===this)st.textContent='ปรับตามโทนสีผิว (AI ไม่พร้อม)';aiFail(e);});},
   prep(){this.pv=getID(scaled(cur,view.width,view.height));if(this.faces&&this.faces.length)this.M=faceMasks(this.faces,this.pv.width,this.pv.height);},
   render(){putPrev(beautyOp(this.pv.data,this.pv.width,this.pv.height,this.B,this.M),this.pv);},
-  commit(){const B=this.B,f=this.faces&&this.faces.length?this.faces:null;if(!B.smooth&&!B.whiten&&!B.rosy&&!(f&&(B.eyes||B.lips)))return;
+  commit(){const B=this.B,f=this.faces&&this.faces.length?this.faces:null;if(!B.smooth&&!B.whiten&&!B.rosy&&!(f&&(B.eyes||B.lips||B.teeth||B.under||B.blush)))return;
     commitPx((d,w,h)=>beautyOp(d,w,h,B,f?faceMasks(f,w,h):null));}});
 
 TOOLS.reshape=brushBase({name:'ปรับรูปหน้า',icon:'<path d="M12 3.5c-3.6 0-6.2 2.8-6.2 6.8 0 4.3 3.1 10.2 6.2 10.2s6.2-5.9 6.2-10.2c0-4-2.6-6.8-6.2-6.8z"/><path d="M2 12h2.5M22 12h-2.5"/><path d="m3.5 10.5 1 1.5-1 1.5M20.5 10.5l-1 1.5 1 1.5"/>',
@@ -664,6 +682,68 @@ TOOLS.blur={name:'เบลอฉากหลัง',hot:true,icon:'<circle cx="
     const out=bgBlurCanvas(cur,this.mode==='ai'?this.seg:this.mask,this.amt);cctx.drawImage(out,0,0);pushHist();},
   exit(){this.mask=this.pc=this.seg=null;}};
 function cursorAdd(p,rcss){const rect=view.getBoundingClientRect(),s=ov.width/rect.width;octx.lineWidth=Math.max(1.5,s*1.5);octx.strokeStyle='#fff';octx.beginPath();octx.arc(p.nx*ov.width,p.ny*ov.height,rcss*s,0,7);octx.stroke();}
+
+const BGS=[
+ {k:'white',n:'ขาว',c:'#ffffff'},{k:'gray',n:'เทาอ่อน',c:'#e6e6eb'},{k:'idblue',n:'ฟ้าติดบัตร',c:'#4a86c8'},{k:'navy',n:'น้ำเงิน',c:'#1f3f7a'},{k:'black',n:'ดำ',c:'#111114'},
+ {k:'pink',n:'ชมพูพาสเทล',g:['#ffd0e2','#fff0f6']},{k:'peach',n:'พีช',g:['#ffd1b3','#ffb3c6']},{k:'sky',n:'ฟ้าม่วง',g:['#a8c8ff','#dcbcff']},{k:'sunset',n:'ซันเซ็ต',g:['#ffb36b','#ff4f8b','#7a3cff']},{k:'mint',n:'มิ้นต์',g:['#bdf3dc','#effff8']},
+ {k:'bw',n:'ฉากขาวดำ',fx:'bw'},{k:'img',n:'รูปของฉัน',fx:'img'},{k:'custom',n:'เลือกสีเอง',fx:'custom'}
+];
+function makeBg(sp,w,h,src,img,custom){
+  const c=mk(w,h),x=c.getContext('2d');
+  if(sp.c||sp.fx==='custom'){x.fillStyle=sp.c||custom;x.fillRect(0,0,w,h);}
+  else if(sp.g){const g=x.createLinearGradient(0,0,w*0.45,h);sp.g.forEach((col,i)=>g.addColorStop(i/(sp.g.length-1),col));x.fillStyle=g;x.fillRect(0,0,w,h);}
+  else if(sp.fx==='bw'){x.drawImage(src,0,0,w,h);const id=x.getImageData(0,0,w,h),d=id.data;for(let i=0;i<d.length;i+=4){const L=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2],v=128+(L-128)*1.06;d[i]=d[i+1]=d[i+2]=v;}x.putImageData(id,0,0);}
+  else if(sp.fx==='img'&&img){const k=Math.max(w/img.width,h/img.height),iw=img.width*k,ih=img.height*k;x.imageSmoothingQuality='high';x.drawImage(img,(w-iw)/2,(h-ih)/2,iw,ih);}
+  else{x.fillStyle='#fff';x.fillRect(0,0,w,h);}
+  return c;
+}
+function compositePerson(src,mask,bg,fe){
+  const w=src.width,h=src.height,p=mk(w,h),px=p.getContext('2d');
+  drawFeathered(px,mask,w,h,fe);px.globalCompositeOperation='source-in';px.drawImage(src,0,0);
+  bg.getContext('2d').drawImage(p,0,0);return bg;
+}
+TOOLS.bg={name:'เปลี่ยนฉาก',hot:true,icon:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="10" r="3"/><path d="M6.5 21c.8-3.2 3-5 5.5-5s4.7 1.8 5.5 5"/>',
+  enter(){this.mode='ai';this.sel=BGS[0];this.custom='#ff4f8b';this.img=null;this.seg=null;this.segReady=false;this.mask=null;this.brush=26;
+    const st=el('div','aist','AI กำลังเลือกคน…'),tiles=el('div','thumbs'),col=el('input');
+    col.type='color';col.value=this.custom;col.setAttribute('aria-label','เลือกสีฉากหลัง');col.style.cssText='position:absolute;opacity:0;width:1px;height:1px;pointer-events:none';
+    const select=(t,b)=>{tiles.querySelectorAll('.th').forEach(x=>x.classList.toggle('on',x===t));this.sel=b;reqRender();};
+    BGS.forEach(b=>{const t=el('button','th'+(b===this.sel?' on':'')),sw=el('span','swb');
+      if(b.c)sw.style.background=b.c;else if(b.g)sw.style.background=`linear-gradient(160deg,${b.g.join(',')})`;
+      else if(b.fx==='bw'){sw.textContent='ขาวดำ';sw.style.background='linear-gradient(160deg,#ddd,#333)';}
+      else if(b.fx==='img'){sw.textContent='+ รูป';this.imgTile=t;this.imgSw=sw;}
+      else{sw.style.background=this.custom;sw.textContent='สี';this.customSw=sw;}
+      t.append(sw,el('span',null,b.n));
+      t.onclick=()=>{if(b.fx==='img'){$('#bgfile').click();if(!this.img)return;}if(b.fx==='custom')col.click();select(t,b);};tiles.append(t);});
+    col.oninput=()=>{this.custom=col.value;this.customSw.style.background=col.value;reqRender();};
+    this.selectImg=img=>{this.img=img;this.imgSw.textContent='';this.imgSw.style.background=`center/cover url(${img.src})`;select(this.imgTile,BGS.find(b=>b.fx==='img'));};
+    const size=mkSlider('ขนาดแปรง',10,80,this.brush,v=>{this.brush=v;flashCursor(v);});size.hidden=true;
+    const setMode=k=>{this.mode=k;size.hidden=k==='ai';if(k==='ai')this.segToMask();reqRender();};
+    this.chips=mkChips([{k:'ai',label:'AI เลือกคน'},{k:'paint',label:'ระบายเพิ่ม'},{k:'erase',label:'ยางลบ'}],'ai',setMode);
+    pbody.append(st,tiles,this.chips,size,hint('ระบายเพิ่ม/ยางลบ ใช้เก็บขอบผมหรือส่วนที่ AI เลือกพลาด · สองนิ้วซูม'),col);
+    detectPerson().then(c=>{if(T!==this)return;
+      if(!c){st.textContent='AI ไม่พบคนในรูป · ใช้ “ระบายเพิ่ม” ทาบนตัวแบบเองได้';this.segReady=true;this.seg=mk(1,1);this.chips.pick('paint');setMode('paint');return;}
+      this.seg=c;this.segReady=true;st.textContent='AI เลือกคนแล้ว · เลือกฉากหลังได้เลย';this.segToMask();this.flashTint=true;reqRender();
+      setTimeout(()=>{this.flashTint=false;if(T===this)this.overlay();},1200);})
+      .catch(e=>{if(T!==this)return;aiFail(e);st.textContent='AI ไม่พร้อม · ใช้ “ระบายเพิ่ม” ทาบนตัวแบบเองได้';this.segReady=true;this.seg=mk(1,1);this.chips.pick('paint');setMode('paint');});},
+  segToMask(){if(!this.seg||!this.mask)return;const x=this.mask.getContext('2d');x.clearRect(0,0,this.mask.width,this.mask.height);x.imageSmoothingQuality='high';x.drawImage(this.seg,0,0,this.mask.width,this.mask.height);},
+  prep(){const vw=view.width,vh=view.height,old=this.mask;this.pc=scaled(cur,vw,vh);this.mask=mk(vw,vh);if(old)this.mask.getContext('2d').drawImage(old,0,0,vw,vh);},
+  render(){if(!this.segReady){drawSrc(cur);clearOv();return;}const w=this.pc.width,h=this.pc.height;
+    drawSrc(compositePerson(this.pc,this.mode==='ai'?this.seg:this.mask,makeBg(this.sel,w,h,this.pc,this.img,this.custom),Math.min(w,h)*0.004));this.overlay();},
+  overlay(){clearOv();if(this.mode==='ai'&&!this.flashTint)return;
+    const t=this.tint||(this.tint=mk(1,1));t.width=ov.width;t.height=ov.height;const x=t.getContext('2d');x.drawImage(this.mask,0,0,t.width,t.height);x.globalCompositeOperation='source-in';x.fillStyle='#ff4f8b';x.fillRect(0,0,t.width,t.height);
+    octx.globalAlpha=.4;octx.drawImage(t,0,0);octx.globalAlpha=1;},
+  down(p){if(this.mode==='ai'||!this.segReady)return;this.lp=p;this.paint(p,p);},
+  move(p){if(this.mode==='ai'||!this.segReady||!this.lp)return;this.paint(this.lp,p);this.lp=p;},
+  up(){this.lp=null;if(this.mode!=='ai')reqRender();},
+  paint(a,b){const m=this.mask,x=m.getContext('2d'),rect=view.getBoundingClientRect(),r=this.brush*m.width/rect.width;
+    x.globalCompositeOperation=this.mode==='erase'?'destination-out':'source-over';x.strokeStyle='#fff';x.lineCap='round';x.lineWidth=r*2;
+    x.beginPath();x.moveTo(a.nx*m.width,a.ny*m.height);x.lineTo(b.nx*m.width+0.01,b.ny*m.height);x.stroke();x.globalCompositeOperation='source-over';
+    this.overlay();cursorAdd(b,this.brush);},
+  commit(){if(!this.segReady||(this.sel.fx==='img'&&!this.img))return;const W=cur.width,H=cur.height;
+    const out=compositePerson(cur,this.mode==='ai'?this.seg:this.mask,makeBg(this.sel,W,H,cur,this.img,this.custom),Math.min(W,H)*0.004);cctx.drawImage(out,0,0);pushHist();},
+  exit(){this.mask=this.pc=this.seg=this.img=null;}};
+$('#bgfile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f||T!==TOOLS.bg)return;const url=URL.createObjectURL(f),img=new Image();
+  img.onload=()=>{if(T===TOOLS.bg)TOOLS.bg.selectImg(img);};img.onerror=()=>toast('เปิดรูปนี้ไม่ได้');img.src=url;};
 
 function rotated(src,rot,flip){const w=src.width,h=src.height,sw=rot%2?h:w,sh=rot%2?w:h,c=mk(sw,sh),x=c.getContext('2d');x.translate(sw/2,sh/2);x.rotate(rot*Math.PI/2);if(flip)x.scale(-1,1);x.drawImage(src,-w/2,-h/2);return c;}
 TOOLS.crop={name:'ครอป & หมุน',icon:'<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>',
