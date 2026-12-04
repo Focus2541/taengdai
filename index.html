@@ -257,13 +257,23 @@ function colorOp(src,w,h,P){
 }
 
 function autoParams(src,w,h){
-  let s=0,s2=0,n=0;const step=4*Math.max(1,Math.floor(w*h/40000));
-  for(let i=0;i<src.length;i+=step){const L=(0.299*src[i]+0.587*src[i+1]+0.114*src[i+2])/255;s+=L;s2+=L*L;n++;}
-  const m=s/n,sd=Math.sqrt(Math.max(0,s2/n-m*m));
-  const g=Math.log(0.5)/Math.log(Math.min(0.95,Math.max(0.05,m)));
-  const ex=Math.max(-60,Math.min(70,-100*Math.log2(g)*0.8));
-  const con=Math.max(-20,Math.min(35,(0.21-sd)/0.21*60));
-  return Object.assign({},NEUTRAL,{exposure:Math.round(ex),contrast:Math.round(con),vibrance:22,shadows:12,highlights:-12,sharpen:15});
+  /* แสง: ถ้ามีผิวในรูป ให้ผิวสว่างพอดี (ไม่ใช้ค่าเฉลี่ยทั้งรูปที่โดนฉากสว่างหลอก)
+     สี: แก้แสงไฟเหลือง/ส้มจากส่วนที่ไม่ใช่ผิว ไม่เร่งความสด */
+  let s=0,s2=0,n=0,sk=0,skL=0,nr=0,ng=0,nb=0,nn=0;const step=4*Math.max(1,Math.floor(w*h/60000));
+  for(let i=0;i<src.length;i+=step){const r=src[i],g=src[i+1],b=src[i+2],L=(0.299*r+0.587*g+0.114*b)/255,k=skinW(r,g,b);
+    s+=L;s2+=L*L;n++;if(k>0.6&&L>0.3&&L<0.95){sk+=k;skL+=L*k;}
+    if(k<0.3&&L>0.15&&L<0.93){nr+=r;ng+=g;nb+=b;nn++;}}
+  const m=s/n,sd=Math.sqrt(Math.max(0,s2/n-m*m)),skinFrac=sk/n;
+  let ex;
+  if(skinFrac>0.03){const Ls=Math.min(0.95,Math.max(0.05,skL/sk));ex=Ls<0.68||Ls>0.85?-100*Math.log2(Math.log(Ls<0.68?0.68:0.85)/Math.log(Ls))*0.8:0;ex=Math.max(-25,Math.min(35,ex));}
+  else{const g=Math.log(0.5)/Math.log(Math.min(0.95,Math.max(0.05,m)));ex=-100*Math.log2(g)*0.8;}
+  ex=Math.max(-35,Math.min(65,ex));
+  let warm=0,tint=0;
+  if(nn>n*0.05){const r=nr/nn,g=ng/nn,b=nb/nn,st=nn>n*0.15?0.7:0.4;
+    warm=(1.03*b-r)/(0.1*r+0.124*b)*st;warm=Math.max(-45,Math.min(15,warm));
+    const rM=1+warm*0.10,bM=1-warm*0.12,gt=(r*rM+b*bM)/2;tint=(1+warm*0.01-gt/g)/0.08*0.5;tint=Math.max(-20,Math.min(20,tint));}
+  const con=Math.max(4,Math.min(20,(0.21-sd)/0.21*40));
+  return Object.assign({},NEUTRAL,{exposure:Math.round(ex),contrast:Math.round(con),warmth:Math.round(warm),tint:Math.round(tint),saturation:0,shadows:10,highlights:-12,sharpen:12});
 }
 
 function skinW(r,g,b){
@@ -275,8 +285,8 @@ function skinW(r,g,b){
   return w;
 }
 function beautyOp(src,w,h,P,M){
-  const s=P.smooth/100,wh=P.whiten/100,ro=P.rosy/100,ey=M?(P.eyes||0)/100:0,li=M?(P.lips||0)/100:0,te=M?(P.teeth||0)/100:0,ud=M?(P.under||0)/100:0,bu=M?(P.blush||0)/100:0,n=w*h,out=new Uint8ClampedArray(src);
-  if(!s&&!wh&&!ro&&!ey&&!li&&!te&&!ud&&!bu)return out;
+  const s=P.smooth/100,wh=P.whiten/100,ro=P.rosy/100,tn=(P.tone||0)/100,ey=M?(P.eyes||0)/100:0,li=M?(P.lips||0)/100:0,te=M?(P.teeth||0)/100:0,ud=M?(P.under||0)/100:0,bu=M?(P.blush||0)/100:0,n=w*h,out=new Uint8ClampedArray(src);
+  if(!s&&!wh&&!ro&&!tn&&!ey&&!li&&!te&&!ud&&!bu)return out;
   const md=Math.min(w,h),m=new Uint8ClampedArray(n);
   for(let p=0,i=0;p<n;p++,i+=4)m[p]=skinW(src[i],src[i+1],src[i+2])*255;
   const mb=boxBlur(m,w,h,md*0.004,1,1,1);
@@ -295,7 +305,9 @@ function beautyOp(src,w,h,P,M){
     if(bu&&M.blush[p]){const a=bu*M.blush[p]/255*0.6;r+=(255-r)*a*0.12;g-=g*a*0.13;b-=b*a*0.05;}
     if(li&&M.lip[p]){const a=li*M.lip[p]/255*0.6,L=(0.299*r+0.587*g+0.114*b)/150;r+=(Math.min(255,226*L)-r)*a;g+=(Math.min(255,72*L)-g)*a;b+=(Math.min(255,104*L)-b)*a;}
     if(bl&&k>=0.02){const dr=bl[i]-r,dg=bl[i+1]-g,db=bl[i+2]-b;const d=(Math.abs(dr)+Math.abs(dg)+Math.abs(db))/3;const a=sk*k*Math.exp(-d*d*it);r+=dr*a;g+=dg*a;b+=db*a;}
-    if(wh){const a=wh*(0.12+0.38*k);r+=(255-r)*a*0.45;g+=(255-g)*a*0.42;b+=(255-b)*a*0.40;}
+    let kk=k;if((tn||wh)&&k>=0.02){const mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx>0?(mx-mn)/mx:0;let t=(sat-0.36)/0.2;t=t<0?0:t>1?1:t;kk=k*(1-t*t*(3-2*t));}
+    if(tn&&kk>=0.02){const d=tn*kk*0.55,m=(r+g+b)/3;r+=(m*1.06-r)*d*0.8;g+=(m*0.97-g)*d*0.6;b+=(m*0.99-b)*d;}
+    if(wh){const a=wh*(0.12+0.5*kk);r+=(255-r)*a*0.40;g+=(255-g)*a*0.44;b+=(255-b)*a*0.48;}
     if(ro&&k>=0.02){const a=ro*k;r+=(255-r)*a*0.10;g-=g*a*0.05;b+=(255-b)*a*0.03;}
     if(rg<1){r=src[i]+(r-src[i])*rg;g=src[i+1]+(g-src[i+1])*rg;b=src[i+2]+(b-src[i+2])*rg;}
     out[i]=r;out[i+1]=g;out[i+2]=b;
@@ -589,7 +601,7 @@ function brushBase(o){return Object.assign({
 TOOLS.auto={name:'ออโต้',hot:true,icon:'<path d="m15 3 1.2 2.8L19 7l-2.8 1.2L15 11l-1.2-2.8L11 7l2.8-1.2z"/><path d="M3 21 13 11"/><path d="M19 14l.7 1.6 1.6.7-1.6.7L19 19l-.7-1.6-1.6-.7 1.6-.7z"/>',
   async instant(){busy(true,'กำลังแต่งอัตโนมัติ…');await tick();
     const id=cctx.getImageData(0,0,cur.width,cur.height),P=autoParams(id.data,id.width,id.height);
-    id.data.set(beautyOp(colorOp(id.data,id.width,id.height,P),id.width,id.height,{smooth:30,whiten:12,rosy:0}));
+    id.data.set(beautyOp(colorOp(id.data,id.width,id.height,P),id.width,id.height,{smooth:35,whiten:22,tone:25,rosy:0}));
     cctx.putImageData(id,0,0);pushHist();drawSrc(cur);busy(false);toast('แต่งอัตโนมัติแล้ว · กดย้อนกลับได้');}};
 
 TOOLS.filter=sliderTool({name:'ฟิลเตอร์',icon:'<circle cx="9" cy="9" r="5.5"/><circle cx="15" cy="9" r="5.5"/><circle cx="12" cy="15" r="5.5"/>',
@@ -614,12 +626,12 @@ TOOLS.adjust=sliderTool({name:'ปรับแสงสี',icon:'<path d="M4 6h
   commit(){if(!ADJ.some(a=>Math.round(this.A[a[0]])))return;const A=this.A;commitPx((d,w,h)=>colorOp(d,w,h,A));}});
 
 TOOLS.beauty=sliderTool({name:'บิวตี้',hot:true,icon:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
-  enter(){const PR={off:[0,0,0,0,0,0,0,0],nat:[35,15,5,15,0,20,25,0],clear:[55,35,10,25,15,35,40,15],glass:[82,42,15,35,22,45,50,22]};this.B={smooth:55,whiten:35,rosy:10,eyes:25,lips:15,teeth:35,under:40,blush:15};this.key='smooth';this.faces=null;this.M=null;this.sel='all';
+  enter(){const PR={off:[0,0,0,0,0,0,0,0,0],nat:[35,20,5,15,0,20,25,0,25],clear:[55,40,10,25,15,35,40,15,40],glass:[82,55,15,35,22,45,50,22,55]};this.B={smooth:55,whiten:40,rosy:10,eyes:25,lips:15,teeth:35,under:40,blush:15,tone:40};this.key='smooth';this.faces=null;this.M=null;this.sel='all';
     const holder=el('div'),st=el('div','aist','AI กำลังหาใบหน้า…'),keysBox=el('div'),pickBox=el('div');
-    const keys=()=>[['smooth','ผิวเนียน'],['whiten','ผิวขาวใส'],['rosy','แก้มอมชมพู']].concat(this.faces&&this.faces.length?[['under','ลบรอยคล้ำ'],['teeth','ฟันขาว'],['eyes','ตาใส'],['blush','บลัชออน'],['lips','ลิปสี']]:[]);
+    const keys=()=>[['smooth','ผิวเนียน'],['whiten','ผิวขาวใส'],['tone','ลดผิวเหลือง'],['rosy','แก้มอมชมพู']].concat(this.faces&&this.faces.length?[['under','ลบรอยคล้ำ'],['teeth','ฟันขาว'],['eyes','ตาใส'],['blush','บลัชออน'],['lips','ลิปสี']]:[]);
     const build=()=>{const a=keys().find(k=>k[0]===this.key)||keys()[0];this.key=a[0];holder.innerHTML='';holder.append(mkSlider(a[1],0,100,this.B[a[0]],v=>{this.B[a[0]]=v;reqRender();}));};
     const chips=()=>{keysBox.innerHTML='';keysBox.append(mkChips(keys().map(k=>({k:k[0],label:k[1]})),this.key,k=>{this.key=k;build();}));};
-    pbody.append(st,pickBox,mkChips([{k:'off',label:'ปิด'},{k:'nat',label:'ธรรมชาติ'},{k:'clear',label:'ผิวใส'},{k:'glass',label:'เนียนกริบ'}],'clear',k=>{const v=PR[k];this.B={smooth:v[0],whiten:v[1],rosy:v[2],eyes:v[3],lips:v[4],teeth:v[5],under:v[6],blush:v[7]};build();reqRender();}),keysBox,holder,hint('จุดใหญ่ใช้เครื่องมือ “ลบสิว” เก็บต่อได้'));chips();build();
+    pbody.append(st,pickBox,mkChips([{k:'off',label:'ปิด'},{k:'nat',label:'ธรรมชาติ'},{k:'clear',label:'ผิวใส'},{k:'glass',label:'เนียนกริบ'}],'clear',k=>{const v=PR[k];this.B={smooth:v[0],whiten:v[1],rosy:v[2],eyes:v[3],lips:v[4],teeth:v[5],under:v[6],blush:v[7],tone:v[8]};build();reqRender();}),keysBox,holder,hint('จุดใหญ่ใช้เครื่องมือ “ลบสิว” เก็บต่อได้'));chips();build();
     detectFaces().then(f=>{if(T!==this)return;this.faces=f;
       if(f.length){st.textContent=f.length>1?`AI พบ ${f.length} ใบหน้า · เลือกคนที่จะแต่ง หรือแตะที่หน้าในรูป`:'AI พบใบหน้า · เนียนเฉพาะผิว ตา คิ้ว ปากยังคมชัด';
         if(f.length>1){this.picker=facePicker(f.length,i=>this.pick(i));pickBox.append(this.picker);}
@@ -632,7 +644,7 @@ TOOLS.beauty=sliderTool({name:'บิวตี้',hot:true,icon:'<path d="M12 3
   down(p){if(!this.faces||this.faces.length<2)return;const i=faceAt(this.faces,p);if(i>=0)this.pick(this.sel===i?'all':i);},
   prep(){this.pv=getID(scaled(cur,view.width,view.height));this.makeM();},
   render(){putPrev(beautyOp(this.pv.data,this.pv.width,this.pv.height,this.B,this.M),this.pv);drawFaceTags(this.faces,this.sel);},
-  commit(){const B=this.B,hasF=this.faces&&this.faces.length;if(!B.smooth&&!B.whiten&&!B.rosy&&!(hasF&&(B.eyes||B.lips||B.teeth||B.under||B.blush)))return;
+  commit(){const B=this.B,hasF=this.faces&&this.faces.length;if(!B.smooth&&!B.whiten&&!B.rosy&&!B.tone&&!(hasF&&(B.eyes||B.lips||B.teeth||B.under||B.blush)))return;
     commitPx((d,w,h)=>beautyOp(d,w,h,B,this.masks(w,h)));}});
 
 TOOLS.reshape=brushBase({name:'ปรับรูปหน้า',icon:'<path d="M12 3.5c-3.6 0-6.2 2.8-6.2 6.8 0 4.3 3.1 10.2 6.2 10.2s6.2-5.9 6.2-10.2c0-4-2.6-6.8-6.2-6.8z"/><path d="M2 12h2.5M22 12h-2.5"/><path d="m3.5 10.5 1 1.5-1 1.5M20.5 10.5l-1 1.5 1 1.5"/>',
